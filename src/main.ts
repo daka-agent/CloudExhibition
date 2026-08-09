@@ -5,6 +5,7 @@ import { createScene } from './museum/scene';
 import { buildHall } from './museum/hall';
 import { RoamControls } from './museum/controls';
 import { Overlay } from './ui/overlay';
+import { GuestbookOverlay } from './ui/guestbook-overlay';
 import { Hud } from './ui/hud';
 import { fetchVisitorCount } from './visitor-counter';
 
@@ -45,16 +46,46 @@ async function main() {
     return;
   }
 
-  // 手机竖屏提示
+  // 手机竖屏提示（可跳过，微信兼容）
   if (isMobile) {
     const rotateHint = document.getElementById('rotate-hint')!;
+    const rotateContinue = document.getElementById('rotate-continue')!;
+    let rotateDismissed = sessionStorage.getItem('rotate-dismissed') === '1';
+
     const checkOrientation = () => {
+      if (rotateDismissed) {
+        rotateHint.classList.add('hidden');
+        return;
+      }
       const isPortrait = window.innerHeight > window.innerWidth;
       rotateHint.classList.toggle('hidden', !isPortrait);
     };
-    checkOrientation();
-    window.addEventListener('resize', checkOrientation);
-    window.addEventListener('orientationchange', checkOrientation);
+
+    if (!rotateDismissed) {
+      checkOrientation();
+      window.addEventListener('resize', checkOrientation);
+      window.addEventListener('orientationchange', () => {
+        // 微信浏览器可能延迟触发，延迟再检查一次
+        setTimeout(checkOrientation, 300);
+        setTimeout(checkOrientation, 800);
+      });
+      // 微信兼容兜底：1 秒轮询，检测到横屏或跳过后自动停止
+      let pollCount = 0;
+      const pollInterval = setInterval(() => {
+        pollCount++;
+        if (rotateDismissed || pollCount > 10) {
+          clearInterval(pollInterval);
+          return;
+        }
+        checkOrientation();
+      }, 1000);
+    }
+
+    rotateContinue.addEventListener('click', () => {
+      rotateDismissed = true;
+      sessionStorage.setItem('rotate-dismissed', '1');
+      rotateHint.classList.add('hidden');
+    });
   }
 
   const { scene, camera, renderer, manager } = createScene(container, isMobile);
@@ -71,16 +102,22 @@ async function main() {
 
   const controls = new RoamControls(camera, renderer.domElement, hall.bounds);
   const overlay = new Overlay();
+  const gbOverlay = new GuestbookOverlay();
   const raycaster = new THREE.Raycaster();
   raycaster.far = 9;
   const screenCenter = new THREE.Vector2(0, 0);
-  let hovered = -1;
+  let hitExhibit = -1;
+  let hitGuestbook = false;
+  let prevHitExhibit = -1;
+  let prevHitGuestbook = false;
 
   let entered = false;
   const enter = () => {
     controls.enabled = true;
     hasEnteredHall = true;
     updateVisitorDisplay();
+    // 提前加载留言数据，避免打开留言簿时等待
+    gbOverlay.preload();
     if (!controls.isTouch) controls.lock();
   };
   const tryReady = () => {
@@ -99,24 +136,32 @@ async function main() {
   }
 
   overlay.onClose = () => {
+    if (!controls.isTouch && controls.enabled && !gbOverlay.isOpen) controls.lock();
+  };
+
+  gbOverlay.onClose = () => {
     if (!controls.isTouch && controls.enabled) controls.lock();
   };
 
   controls.onLockChange = (locked) => {
     if (controls.isTouch) return;
-    hud.showResume(!locked && controls.enabled && !overlay.isOpen);
+    hud.showResume(!locked && controls.enabled && !overlay.isOpen && !gbOverlay.isOpen);
   };
 
   renderer.domElement.addEventListener('click', () => {
-    if (!controls.enabled || overlay.isOpen) return;
+    if (!controls.enabled || overlay.isOpen || gbOverlay.isOpen) return;
     if (controls.isTouch) {
-      if (hovered >= 0) overlay.show(exhibits[hovered]);
+      if (hitGuestbook) { gbOverlay.open(); return; }
+      if (hitExhibit >= 0) overlay.show(exhibits[hitExhibit]);
       return;
     }
     if (controls.lockedState) {
-      if (hovered >= 0) {
+      if (hitGuestbook) {
         controls.unlock();
-        overlay.show(exhibits[hovered]);
+        gbOverlay.open();
+      } else if (hitExhibit >= 0) {
+        controls.unlock();
+        overlay.show(exhibits[hitExhibit]);
       }
     } else {
       controls.lock();
@@ -128,17 +173,36 @@ async function main() {
     const dt = Math.min(clock.getDelta(), 0.05);
     controls.update(dt);
 
-    let hit = -1;
-    if (controls.enabled && !overlay.isOpen && (controls.isTouch || controls.lockedState)) {
+    let nextExhibit = -1;
+    let nextGuestbook = false;
+    if (controls.enabled && !overlay.isOpen && !gbOverlay.isOpen && (controls.isTouch || controls.lockedState)) {
       raycaster.setFromCamera(screenCenter, camera);
       const hits = raycaster.intersectObjects(hall.hitMeshes, false);
       if (hits.length > 0) {
-        hit = hits[0].object.userData.exhibitIndex as number;
+        const obj = hits[0].object;
+        if (obj.userData.isGuestbook) {
+          nextGuestbook = true;
+        } else {
+          nextExhibit = obj.userData.exhibitIndex as number;
+        }
       }
     }
-    hovered = hit;
-    hall.setHovered(hit);
-    hud.setActionTip(hit >= 0);
+
+    if (nextExhibit !== prevHitExhibit) {
+      hall.setHovered(nextExhibit);
+      prevHitExhibit = nextExhibit;
+    }
+    if (nextGuestbook !== prevHitGuestbook) {
+      hall.setDeskHovered(nextGuestbook);
+      prevHitGuestbook = nextGuestbook;
+    }
+    hitExhibit = nextExhibit;
+    hitGuestbook = nextGuestbook;
+    hud.setActionTip(hitExhibit >= 0 || hitGuestbook, hitGuestbook);
+
+    // 哈利波特式活照片：Ken Burns 缓慢呼吸 + 魔法粒子漂浮
+    hall.updateKenBurns(clock.elapsedTime);
+    hall.updateParticles(dt);
 
     renderer.render(scene, camera);
     requestAnimationFrame(tick);

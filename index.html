@@ -92,6 +92,40 @@
         <p id="ov-summary"></p>
         <p id="ov-content"></p>
         <a id="ov-link" href="#" target="_blank" rel="noopener">阅读原文 →</a>
+        <p class="ov-link-note">（点击将在新窗口打开，展厅保持不变）</p>
+      </div>
+      <button id="ov-bottom-close" class="ov-bottom-btn">关闭 · 返回展厅</button>
+    </div>
+  </div>
+
+  <!-- 留言簿弹窗 -->
+  <div id="gb-overlay" class="layer hidden">
+    <div class="panel gb-panel">
+      <button id="gb-close" aria-label="关闭">×</button>
+      <div class="panel-body">
+        <h2 class="gb-title">留言簿</h2>
+        <p class="gb-desc">在展厅留下你的足迹，和大家分享观展感受吧</p>
+        <div id="gb-list" class="gb-list">
+          <div class="gb-loading">加载留言中…</div>
+        </div>
+        <form id="gb-form" class="gb-form">
+          <div class="gb-field">
+            <label for="gb-nickname">昵称</label>
+            <div class="gb-input-wrap">
+              <input id="gb-nickname" type="text" maxlength="20" placeholder="留下你的名字" />
+              <span id="gb-nick-count" class="gb-counter">0/20</span>
+            </div>
+          </div>
+          <div class="gb-field">
+            <label for="gb-message">留言</label>
+            <div class="gb-input-wrap">
+              <textarea id="gb-message" rows="3" maxlength="500" placeholder="写下你想说的话…"></textarea>
+              <span id="gb-msg-count" class="gb-counter">0/500</span>
+            </div>
+          </div>
+          <div id="gb-status" class="gb-status"></div>
+          <button id="gb-submit" type="button" class="gb-submit-btn">提交留言</button>
+        </form>
       </div>
     </div>
   </div>
@@ -99,12 +133,13 @@
   <!-- 手机端虚拟摇杆 -->
   <div id="joystick"><div id="joystick-knob"></div></div>
 
-  <!-- 横屏提示（手机竖屏时显示） -->
+  <!-- 横屏提示（手机竖屏时显示，可跳过） -->
   <div id="rotate-hint" class="layer hidden">
     <div class="rotate-box">
       <div class="rotate-icon">📱↻</div>
-      <p>请旋转手机至横屏浏览</p>
-      <p class="rotate-sub">横屏体验更佳</p>
+      <p>建议旋转至横屏浏览</p>
+      <p class="rotate-sub">横屏 3D 体验更佳</p>
+      <button id="rotate-continue">竖屏继续浏览</button>
     </div>
   </div>
 
